@@ -2,6 +2,20 @@ import express from 'express';
 import cors from 'cors';
 import os from 'os';
 import dotenv from 'dotenv';
+import { 
+  collection, 
+  getDocs, 
+  addDoc, 
+  updateDoc, 
+  deleteDoc, 
+  doc, 
+  query, 
+  where, 
+  orderBy, 
+  setDoc,
+  getDoc
+} from 'firebase/firestore';
+import { db } from './firebase.js';
 
 dotenv.config();
 
@@ -12,73 +26,100 @@ const PORT = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json());
 
-// In-memory tasks store
-let tasks = [
-  {
-    id: 1,
-    title: 'Setup Node.js Backend & Express server',
-    completed: true,
-    category: 'Backend',
-    createdAt: new Date(Date.now() - 3600000 * 3).toISOString()
-  },
-  {
-    id: 2,
-    title: 'Setup React Frontend with Vite & styling',
-    completed: false,
-    category: 'Frontend',
-    createdAt: new Date(Date.now() - 3600000 * 2).toISOString()
-  },
-  {
-    id: 3,
-    title: 'Enable Dev Proxy for seamless API connectivity',
-    completed: true,
-    category: 'Infrastructure',
-    createdAt: new Date(Date.now() - 3600000).toISOString()
-  },
-  {
-    id: 4,
-    title: 'Design a premium glassmorphic dashboard UI',
-    completed: false,
-    category: 'Design',
-    createdAt: new Date().toISOString()
-  }
-];
+// Database seeding logic
+const seedDatabase = async () => {
+  try {
+    // Seed Tasks
+    const tasksCol = collection(db, 'tasks');
+    const tasksSnapshot = await getDocs(tasksCol);
+    if (tasksSnapshot.empty) {
+      console.log('Seeding tasks...');
+      const defaultTasks = [
+        {
+          title: 'Setup Node.js Backend & Express server',
+          completed: true,
+          category: 'Backend',
+          createdAt: new Date(Date.now() - 3600000 * 3).toISOString()
+        },
+        {
+          title: 'Setup React Frontend with Vite & styling',
+          completed: false,
+          category: 'Frontend',
+          createdAt: new Date(Date.now() - 3600000 * 2).toISOString()
+        },
+        {
+          title: 'Enable Dev Proxy for seamless API connectivity',
+          completed: true,
+          category: 'Infrastructure',
+          createdAt: new Date(Date.now() - 3600000).toISOString()
+        },
+        {
+          title: 'Design a premium glassmorphic dashboard UI',
+          completed: false,
+          category: 'Design',
+          createdAt: new Date().toISOString()
+        }
+      ];
+      for (const t of defaultTasks) {
+        await addDoc(tasksCol, t);
+      }
+    }
 
-// In-memory subadmins store
-let subadmins = [
-  {
-    id: 1,
-    name: 'Sarah Connor',
-    email: 'sarah.connor@example.com',
-    role: 'Moderator',
-    createdAt: new Date(Date.now() - 3600000 * 24).toISOString()
-  },
-  {
-    id: 2,
-    name: 'John Doe',
-    email: 'john.doe@example.com',
-    role: 'Editor',
-    createdAt: new Date(Date.now() - 3600000 * 5).toISOString()
-  }
-];
+    // Seed Subadmins
+    const subadminsCol = collection(db, 'subadmins');
+    const subadminsSnapshot = await getDocs(subadminsCol);
+    if (subadminsSnapshot.empty) {
+      console.log('Seeding subadmins...');
+      const defaultSubadmins = [
+        {
+          id: '1',
+          name: 'Sarah Connor',
+          email: 'sarah.connor@example.com',
+          role: 'Moderator',
+          createdAt: new Date(Date.now() - 3600000 * 24).toISOString()
+        },
+        {
+          id: '2',
+          name: 'John Doe',
+          email: 'john.doe@example.com',
+          role: 'Editor',
+          createdAt: new Date(Date.now() - 3600000 * 5).toISOString()
+        }
+      ];
+      for (const s of defaultSubadmins) {
+        const { id, ...data } = s;
+        await setDoc(doc(db, 'subadmins', id), data);
+      }
+    }
 
-// In-memory chat messages store
-let messages = [
-  {
-    id: 1,
-    senderId: 'admin',
-    receiverId: 1, // Sarah Connor
-    text: "Hi Sarah, can you review the latest deployment plans?",
-    timestamp: new Date(Date.now() - 3600000).toISOString()
-  },
-  {
-    id: 2,
-    senderId: 1, // Sarah Connor
-    receiverId: 'admin',
-    text: "Sure! I'll look at the frontend logs now.",
-    timestamp: new Date(Date.now() - 1800000).toISOString()
+    // Seed Messages
+    const messagesCol = collection(db, 'messages');
+    const messagesSnapshot = await getDocs(messagesCol);
+    if (messagesSnapshot.empty) {
+      console.log('Seeding messages...');
+      const defaultMessages = [
+        {
+          senderId: 'admin',
+          receiverId: '1',
+          text: "Hi Sarah, can you review the latest deployment plans?",
+          timestamp: new Date(Date.now() - 3600000).toISOString()
+        },
+        {
+          senderId: '1',
+          receiverId: 'admin',
+          text: "Sure! I'll look at the frontend logs now.",
+          timestamp: new Date(Date.now() - 1800000).toISOString()
+        }
+      ];
+      for (const m of defaultMessages) {
+        await addDoc(messagesCol, m);
+      }
+    }
+    console.log('Database check/seeding complete.');
+  } catch (error) {
+    console.error('Error seeding database:', error);
   }
-];
+};
 
 // Helper to get system status
 const getSystemMetrics = () => {
@@ -87,7 +128,7 @@ const getSystemMetrics = () => {
   const usedMem = totalMem - freeMem;
   const memUsagePercentage = ((usedMem / totalMem) * 100).toFixed(1);
 
-  // CPU load average (1 min, 5 min, 15 min)
+  // CPU load average
   const cpus = os.cpus();
   const cpuModel = cpus.length > 0 ? cpus[0].model : 'Unknown';
 
@@ -122,167 +163,225 @@ app.get('/api/status', (req, res) => {
 });
 
 // GET all tasks
-app.get('/api/tasks', (req, res) => {
-  res.json(tasks);
+app.get('/api/tasks', async (req, res) => {
+  try {
+    const tasksCol = collection(db, 'tasks');
+    const q = query(tasksCol, orderBy('createdAt', 'desc'));
+    const snapshot = await getDocs(q);
+    const tasksList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    res.json(tasksList);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // POST new task
-app.post('/api/tasks', (req, res) => {
+app.post('/api/tasks', async (req, res) => {
   const { title, category } = req.body;
   if (!title) {
     return res.status(400).json({ error: 'Title is required' });
   }
 
-  const newTask = {
-    id: Date.now(),
-    title,
-    category: category || 'General',
-    completed: false,
-    createdAt: new Date().toISOString()
-  };
+  try {
+    const newTask = {
+      title,
+      category: category || 'General',
+      completed: false,
+      createdAt: new Date().toISOString()
+    };
 
-  tasks.unshift(newTask);
-  res.status(201).json(newTask);
+    const docRef = await addDoc(collection(db, 'tasks'), newTask);
+    res.status(201).json({ id: docRef.id, ...newTask });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // PUT update/toggle task
-app.put('/api/tasks/:id', (req, res) => {
+app.put('/api/tasks/:id', async (req, res) => {
   const { id } = req.params;
   const { title, completed, category } = req.body;
-  const taskIndex = tasks.findIndex(t => t.id === parseInt(id));
 
-  if (taskIndex === -1) {
-    return res.status(404).json({ error: 'Task not found' });
+  try {
+    const docRef = doc(db, 'tasks', id);
+    const docSnap = await getDoc(docRef);
+
+    if (!docSnap.exists()) {
+      return res.status(404).json({ error: 'Task not found' });
+    }
+
+    const updates = {};
+    if (title !== undefined) updates.title = title;
+    if (completed !== undefined) updates.completed = completed;
+    if (category !== undefined) updates.category = category;
+
+    await updateDoc(docRef, updates);
+    res.json({ id, ...docSnap.data(), ...updates });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-
-  const updatedTask = {
-    ...tasks[taskIndex],
-    ...(title !== undefined && { title }),
-    ...(completed !== undefined && { completed }),
-    ...(category !== undefined && { category })
-  };
-
-  tasks[taskIndex] = updatedTask;
-  res.json(updatedTask);
 });
 
 // DELETE task
-app.delete('/api/tasks/:id', (req, res) => {
+app.delete('/api/tasks/:id', async (req, res) => {
   const { id } = req.params;
-  const initialLength = tasks.length;
-  tasks = tasks.filter(t => t.id !== parseInt(id));
 
-  if (tasks.length === initialLength) {
-    return res.status(404).json({ error: 'Task not found' });
+  try {
+    const docRef = doc(db, 'tasks', id);
+    const docSnap = await getDoc(docRef);
+
+    if (!docSnap.exists()) {
+      return res.status(404).json({ error: 'Task not found' });
+    }
+
+    await deleteDoc(docRef);
+    res.json({ message: 'Task deleted successfully', deletedId: id });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-
-  res.json({ message: 'Task deleted successfully', deletedId: parseInt(id) });
 });
 
 // GET all subadmins
-app.get('/api/subadmins', (req, res) => {
-  res.json(subadmins);
+app.get('/api/subadmins', async (req, res) => {
+  try {
+    const subadminsCol = collection(db, 'subadmins');
+    const q = query(subadminsCol, orderBy('createdAt', 'desc'));
+    const snapshot = await getDocs(q);
+    const subadminsList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    res.json(subadminsList);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // POST new subadmin
-app.post('/api/subadmins', (req, res) => {
+app.post('/api/subadmins', async (req, res) => {
   const { name, email, role } = req.body;
   if (!name || !email || !role) {
     return res.status(400).json({ error: 'Name, email, and role are required' });
   }
 
-  const newSubadmin = {
-    id: Date.now(),
-    name,
-    email,
-    role,
-    createdAt: new Date().toISOString()
-  };
+  try {
+    const newSubadmin = {
+      name,
+      email,
+      role,
+      createdAt: new Date().toISOString()
+    };
 
-  subadmins.unshift(newSubadmin);
-  res.status(201).json(newSubadmin);
+    const docRef = await addDoc(collection(db, 'subadmins'), newSubadmin);
+    res.status(201).json({ id: docRef.id, ...newSubadmin });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // DELETE subadmin
-app.delete('/api/subadmins/:id', (req, res) => {
+app.delete('/api/subadmins/:id', async (req, res) => {
   const { id } = req.params;
-  const initialLength = subadmins.length;
-  subadmins = subadmins.filter(s => s.id !== parseInt(id));
 
-  if (subadmins.length === initialLength) {
-    return res.status(404).json({ error: 'Subadmin not found' });
+  try {
+    const docRef = doc(db, 'subadmins', id);
+    const docSnap = await getDoc(docRef);
+
+    if (!docSnap.exists()) {
+      return res.status(404).json({ error: 'Subadmin not found' });
+    }
+
+    await deleteDoc(docRef);
+    res.json({ message: 'Subadmin deleted successfully', deletedId: id });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-
-  res.json({ message: 'Subadmin deleted successfully', deletedId: parseInt(id) });
 });
 
 // GET messages for a specific subadmin
-app.get('/api/messages/:subadminId', (req, res) => {
+app.get('/api/messages/:subadminId', async (req, res) => {
   const { subadminId } = req.params;
-  const id = parseInt(subadminId);
-  const conversation = messages.filter(m => 
-    (m.senderId === 'admin' && m.receiverId === id) ||
-    (m.senderId === id && m.receiverId === 'admin')
-  );
-  // Sort by timestamp
-  conversation.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-  res.json(conversation);
+
+  try {
+    const messagesCol = collection(db, 'messages');
+    
+    // Query both directions (admin -> subadmin, and subadmin -> admin)
+    const q1 = query(messagesCol, where('senderId', '==', 'admin'), where('receiverId', '==', subadminId));
+    const q2 = query(messagesCol, where('senderId', '==', subadminId), where('receiverId', '==', 'admin'));
+    
+    const [snap1, snap2] = await Promise.all([getDocs(q1), getDocs(q2)]);
+    
+    const m1 = snap1.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    const m2 = snap2.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    
+    const conversation = [...m1, ...m2];
+    conversation.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    
+    res.json(conversation);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // POST message from admin to a subadmin
-app.post('/api/messages', (req, res) => {
+app.post('/api/messages', async (req, res) => {
   const { receiverId, text } = req.body;
   if (!receiverId || !text) {
     return res.status(400).json({ error: 'Receiver ID and message text are required' });
   }
 
-  const recId = parseInt(receiverId);
-
-  // Verify subadmin exists
-  const subadmin = subadmins.find(s => s.id === recId);
-  if (!subadmin) {
-    return res.status(404).json({ error: 'Target subadmin not found' });
-  }
-
-  const newMsg = {
-    id: Date.now(),
-    senderId: 'admin',
-    receiverId: recId,
-    text,
-    timestamp: new Date().toISOString()
-  };
-
-  messages.push(newMsg);
-
-  // Context-aware auto-reply simulation pool
-  const replies = [
-    `Hi Admin, I'm checking the ${subadmin.role.toLowerCase()} logs right now.`,
-    "Understood. Starting on this task immediately.",
-    "Acknowledged. Let me run some quick local tests first.",
-    "Got it! Let me know if you need me to compile a progress report.",
-    "On it. Will update you as soon as it's completed.",
-    "Thanks for the ping. I'm investigating the metrics now."
-  ];
-
-  // Auto-reply after 1.5 seconds
-  setTimeout(() => {
-    // Check if the subadmin still exists
-    if (subadmins.some(s => s.id === recId)) {
-      const randomReply = replies[Math.floor(Math.random() * replies.length)];
-      messages.push({
-        id: Date.now() + 1, // Ensure distinct ID
-        senderId: recId,
-        receiverId: 'admin',
-        text: randomReply,
-        timestamp: new Date().toISOString()
-      });
+  try {
+    // Verify subadmin exists
+    const subadminRef = doc(db, 'subadmins', receiverId);
+    const subadminSnap = await getDoc(subadminRef);
+    if (!subadminSnap.exists()) {
+      return res.status(404).json({ error: 'Target subadmin not found' });
     }
-  }, 1500);
+    const subadmin = subadminSnap.data();
 
-  res.status(201).json(newMsg);
+    const newMsg = {
+      senderId: 'admin',
+      receiverId,
+      text,
+      timestamp: new Date().toISOString()
+    };
+
+    const docRef = await addDoc(collection(db, 'messages'), newMsg);
+
+    // Context-aware auto-reply simulation pool
+    const replies = [
+      `Hi Admin, I'm checking the ${subadmin.role.toLowerCase()} logs right now.`,
+      "Understood. Starting on this task immediately.",
+      "Acknowledged. Let me run some quick local tests first.",
+      "Got it! Let me know if you need me to compile a progress report.",
+      "On it. Will update you as soon as it's completed.",
+      "Thanks for the ping. I'm investigating the metrics now."
+    ];
+
+    // Auto-reply after 1.5 seconds
+    setTimeout(async () => {
+      try {
+        const checkSubadmin = await getDoc(subadminRef);
+        if (checkSubadmin.exists()) {
+          const randomReply = replies[Math.floor(Math.random() * replies.length)];
+          await addDoc(collection(db, 'messages'), {
+            senderId: receiverId,
+            receiverId: 'admin',
+            text: randomReply,
+            timestamp: new Date().toISOString()
+          });
+        }
+      } catch (err) {
+        console.error('Error sending auto-reply:', err);
+      }
+    }, 1500);
+
+    res.status(201).json({ id: docRef.id, ...newMsg });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
-// Start Server
-app.listen(PORT, () => {
-  console.log(`Server is running on http://localhost:${PORT}`);
+// Seed DB and Start Server
+seedDatabase().then(() => {
+  app.listen(PORT, () => {
+    console.log(`Server is running on http://localhost:${PORT}`);
+  });
 });
